@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Postcode_Brick__c</fullName>
+    <externalId>false</externalId>
+    <formula>IF(
+OR(
+CONTAINS(MID( AFS_Postcode__c , 2, 1), &quot;0&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;1&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;2&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;3&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;4&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;5&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;6&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;7&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;8&quot;),
+CONTAINS(MID(AFS_Postcode__c, 2, 1), &quot;9&quot;)
+),
+
+LEFT(AFS_Postcode__c, 1),
+LEFT(AFS_Postcode__c, 2)
+)</formula>
+    <label>Postcode Brick</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

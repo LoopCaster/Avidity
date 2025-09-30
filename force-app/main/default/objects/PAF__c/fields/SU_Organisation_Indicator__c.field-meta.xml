@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>SU_Organisation_Indicator__c</fullName>
+    <description>Source: CSV_PAF
+Small User Organisation Indicator. Can have the values ‘Y’ or space. A value of ‘Y’ indicates 
+that there is a Small User Organisation present at this address</description>
+    <externalId>false</externalId>
+    <label>SU Organisation Indicator</label>
+    <length>1</length>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

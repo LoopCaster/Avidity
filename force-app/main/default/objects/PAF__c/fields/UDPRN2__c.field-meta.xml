@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>UDPRN2__c</fullName>
+    <description>Convert UDPRN to Text</description>
+    <externalId>false</externalId>
+    <formula>TEXT(UDPRN__c)</formula>
+    <label>UDPRN2</label>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

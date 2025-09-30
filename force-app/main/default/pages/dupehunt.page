@@ -1,0 +1,68 @@
+<apex:page controller="dupehunt">
+<style>
+#progressContainer {
+    width: 80%;
+    margin: 100px auto;
+    background-color: #eee;
+    border-radius: 8px;
+    overflow: hidden;
+    height: 30px;
+    display: none;
+}
+#progressBar {
+    height: 100%;
+    width: 0%;
+    background-color: #3498db;
+    transition: width 0.3s ease;
+}
+    
+#progressText {
+    text-align: center;
+    margin-top: 10px;
+    font-weight: bold;
+}
+</style>
+
+<div id="progressContainer"><div id="progressBar"></div></div>
+<div id="progressText">Initialising dupehunt</div>
+
+<script>
+const VRASYNC_DEFAULT_CONTROLLER='dupehunt',isO=x=>typeof x==='object'&&!Array.isArray(x)&&x!==null,isA=x=>Array.isArray(x);
+async function vrAsync(f,a,b){const o=isO(a)?a:isO(b)?b:{},p=isA(a)?a:isA(b)?b:[];return new Promise((s,j)=>{Visualforce.remoting.Manager.invokeAction.apply(window.Visualforce.remoting.Manager,[(f.indexOf('.')<0?VRASYNC_DEFAULT_CONTROLLER+'.':'')+f,...p,(r,e)=>{e.status?s(r):j(e.message)},o])})}
+let data={
+    paf:{
+        records:[],totalCount:-1,
+        object:'PAF__c',fields:['Id'],limit:1000
+    }
+};
+//TODO: add afs,ldc,pin
+
+function updateProgressBar(table,doneCount,totalCount){
+    const percent=Math.min((doneCount/totalCount)*100,100);
+    document.getElementById('progressBar').style.width=percent+'%';
+    document.getElementById('progressText').innerText=`${table}: ${percent.toFixed(3)}% — ${doneCount} of ${totalCount}...`;
+}
+
+async function loadAllRecords(table){
+    const totalCount = await vrAsync('c',[data[table].object]);
+    data[table].totalCount = totalCount;
+    console.log('getCount:',table,totalCount);
+    document.getElementById('progressContainer').style.display = 'block';
+
+    let offset = 0, firstRun = true;
+    while(firstRun||r.length==data[table].limit){
+        r = await vrAsync('r',['PAF__c',['Id'],offset,data[table].limit]);
+        data[table].records = data[table].records.concat(r);
+        updateProgressBar('PAF',data[table].records.length,totalCount);
+        
+        offset += data[table].limit;
+        firstRun = false;
+    }
+}
+    
+window.addEventListener("DOMContentLoaded",async()=>{
+    await loadAllRecords('paf');
+});
+</script>
+    
+</apex:page>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<StaticResource xmlns="http://soap.sforce.com/2006/04/metadata">
+    <cacheControl>Public</cacheControl>
+    <contentType>application/x-javascript</contentType>
+    <description>* @preserve IntegraXor Web SCADA - JavaScript Number Formatter
+ * http://www.integraxor.com/
+ * author: KPL, KHL
+ * (c)2011 ecava
+ * Dual licensed under the MIT or GPL Version 2 licenses.</description>
+</StaticResource>

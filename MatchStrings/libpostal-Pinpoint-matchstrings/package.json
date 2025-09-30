@@ -1,0 +1,16 @@
+{
+  "name": "libpostal-pinpoint-matchstrings",
+  "version": "1.0.0",
+  "description": "",
+  "main": "libpostal-Pinpoint-matchstrings.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "jsforce": "^3.10.7",
+    "underscore": "^1.13.7"
+  }
+}
