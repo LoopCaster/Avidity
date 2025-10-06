@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>All</fullName>
+    <columns>NAME</columns>
+    <columns>Premise_ID__c</columns>
+    <columns>Occupier_ID__c</columns>
+    <columns>Business_type__c</columns>
+    <columns>Category__c</columns>
+    <columns>Retailer__c</columns>
+    <columns>Holding_company__c</columns>
+    <columns>Street_no__c</columns>
+    <columns>Street__c</columns>
+    <columns>Postcode__c</columns>
+    <filterScope>Everything</filterScope>
+    <label>All</label>
+</ListView>

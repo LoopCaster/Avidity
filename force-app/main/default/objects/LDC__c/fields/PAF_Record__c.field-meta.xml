@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>PAF_Record__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>Lookup to PAF (Postcode Address File) record</description>
+    <externalId>false</externalId>
+    <label>PAF Record</label>
+    <referenceTo>PAF__c</referenceTo>
+    <relationshipLabel>LDC Records</relationshipLabel>
+    <relationshipName>LDC_Records</relationshipName>
+    <required>false</required>
+    <trackHistory>false</trackHistory>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>
+

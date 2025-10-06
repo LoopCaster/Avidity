@@ -1,16 +1,19 @@
 {
-  "name": "libpostal-pinpoint-matchstrings",
+  "name": "fabric-data-connector",
   "version": "1.0.0",
-  "description": "",
-  "main": "libpostal-Pinpoint-matchstrings.js",
+  "description": "Connect to Microsoft Fabric lakehouse from Node.js",
+  "main": "fabric-connection-example.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node fabric-connection-example.js",
+    "api": "node fabric-rest-api-example.js",
+    "prod": "node fabric-prod-connector.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
-    "jsforce": "^3.10.7",
-    "underscore": "^1.13.7"
+    "@azure/identity": "^4.12.0",
+    "axios": "^1.12.2",
+    "jsforce": "^1.11.0",
+    "mssql": "^10.0.4",
+    "underscore": "^1.13.6",
+    "msnodesqlv8": "^3.1.0"
   }
 }

@@ -43,7 +43,7 @@ function metaphone(input) {
 	let sfQuery, sfData;
 
 	console.log('Starting download of Pinpoint data from Salesforce...');
-	sfQuery = await conn.query('SELECT Id, itg_site_id__c, symbol_group_name__c, site_name__c, address_1__c, address_2__c, address_3__c, city__c, county__c, post_code1__c, post_code2__c, region__c FROM Pinpoint__c WHERE Matchstrings_Dirty__c = true ORDER BY Id ASC LIMIT 10');
+	sfQuery = await conn.query('SELECT Id, itg_site_id__c, symbol_group_name__c, site_name__c, address_1__c, address_2__c, address_3__c, city__c, county__c, post_code1__c, post_code2__c, region__c FROM Pinpoint__c WHERE Matchstrings_Dirty__c = true AND address_1__c != null AND address_1__c != \'\' ORDER BY Id ASC LIMIT 10000');
 	sfData = sfQuery.records;
 	console.log('\tTotal records: ', sfQuery.totalSize);
 	while (!sfQuery.done) {
@@ -76,6 +76,7 @@ function metaphone(input) {
 			);
 
 			console.log(`Processing ${processedCount + 1}/${sfData.length}: ${record.itg_site_id__c} - ${addressForLP.substring(0, 50)}...`);
+			console.log(`Full address sent to LibPostal: "${addressForLP}"`);
 
 			// Call LibPostal service
 			const response = await fetch(url, {
@@ -84,7 +85,7 @@ function metaphone(input) {
 					'Content-Type': 'application/json'
 				},
 				body: JSON.stringify({
-					address: addressForLP
+					query: addressForLP
 				})
 			});
 
@@ -94,19 +95,17 @@ function metaphone(input) {
 			}
 
 			const libpostalResult = await response.json();
+			console.log(`LibPostal result:`, JSON.stringify(libpostalResult, null, 2));
 			
 			// Generate matchstrings based on LibPostal components
 			const matchstrings = generatePinpointMatchstrings(record, libpostalResult);
+			console.log(`Generated Matchstring_1__c: "${matchstrings.Matchstring_1__c}"`);
 
-			// Prepare update record
-			const updateRecord = {
-				Id: record.Id,
-				LibPostal_Result__c: JSON.stringify(libpostalResult),
-				Matchstrings_Dirty__c: false,
-				...matchstrings
-			};
+			// Update the record directly like AFS/PAF scripts
+			record.Matchstrings_Dirty__c = '';
+			Object.assign(record, matchstrings);
 
-			updateBatch.push(updateRecord);
+			updateBatch.push(record);
 
 			// Update in batches
 			if (updateBatch.length >= batchSize) {
@@ -132,73 +131,73 @@ function metaphone(input) {
 function generatePinpointMatchstrings(record, libpostalResult) {
 	const matchstrings = {};
 	
-	// Extract components from LibPostal result
-	const components = libpostalResult || {};
-	const houseNumber = components.house_number || '';
-	const road = components.road || record.address_1__c || '';
-	const city = components.city || record.city__c || '';
-	const postcode = components.postcode || ((record.post_code1__c || '') + ' ' + (record.post_code2__c || '')).trim() || '';
-	const suburb = components.suburb || '';
-	const county = components.state || record.county__c || '';
-
-	// Generate 18 different matchstring combinations
-	// These patterns are based on your existing AFS/PAF logic
+	// Extract components from LibPostal result - convert to object format like AFS/PAF
+	let output = {};
+	if (Array.isArray(libpostalResult)) {
+		output = libpostalResult.reduce((acc, curr) => {
+			acc[curr.label] = curr.value;
+			return acc;
+		}, {});
+	} else {
+		output = libpostalResult || {};
+	}
 	
-	// Matchstring 1: Basic road + postcode
-	matchstrings.Matchstring_1__c = metaphone(road.replace(/[^A-Z0-9]/g, '')) + postcode.replace(/[^A-Z0-9]/g, '');
+	// Use similar pattern to AFS/PAF with pipe delimiters
+	// Adapting the field mappings for Pinpoint data structure
 	
-	// Matchstring 2: Road + city
-	matchstrings.Matchstring_2__c = metaphone(road.replace(/[^A-Z0-9]/g, '')) + metaphone(city.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 1: Site name + house number + road + city + house + suburb + postcode (like AFS/PAF pattern 1)
+	matchstrings.Matchstring_1__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.house || "")) + "|" + (metaphone(output.suburb || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 3: House number + road
-	matchstrings.Matchstring_3__c = houseNumber.replace(/[^0-9]/g, '') + metaphone(road.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 2: Site name + house number + road + city + suburb + postcode (like AFS/PAF pattern 2)
+	matchstrings.Matchstring_2__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.suburb || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 4: Site name + postcode
-	matchstrings.Matchstring_4__c = metaphone((record.site_name__c || '').replace(/[^A-Z0-9]/g, '')) + postcode.replace(/[^A-Z0-9]/g, '');
+	// Matchstring 3: Site name + house number + road + suburb + postcode (like AFS/PAF pattern 3)
+	matchstrings.Matchstring_3__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.suburb || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 5: Road + county
-	matchstrings.Matchstring_5__c = metaphone(road.replace(/[^A-Z0-9]/g, '')) + metaphone(county.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 4: Site name + house number + road + postcode (like AFS/PAF pattern 4)
+	matchstrings.Matchstring_4__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 6: First part of postcode + road
-	const postcodeFirst = postcode.split(' ')[0] || postcode.substring(0, 4);
-	matchstrings.Matchstring_6__c = postcodeFirst.replace(/[^A-Z0-9]/g, '') + metaphone(road.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 5: Site name + house number + road + city + house + suburb (like AFS/PAF pattern 5)
+	matchstrings.Matchstring_5__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.house || "")) + "|" + (metaphone(output.suburb || ""));
 	
-	// Matchstring 7: Symbol group + city
-	matchstrings.Matchstring_7__c = metaphone((record.symbol_group_name__c || '').replace(/[^A-Z0-9]/g, '')) + metaphone(city.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 6: Site name + house number + road + city + suburb (like AFS/PAF pattern 6)
+	matchstrings.Matchstring_6__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.suburb || ""));
 	
-	// Matchstring 8: House number + city + postcode first part
-	matchstrings.Matchstring_8__c = houseNumber.replace(/[^0-9]/g, '') + metaphone(city.replace(/[^A-Z0-9]/g, '')) + postcodeFirst.replace(/[^A-Z0-9]/g, '');
+	// Matchstring 7: Site name + house number + postcode (like AFS/PAF pattern 7)
+	matchstrings.Matchstring_7__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 9: Road metaphone only
-	matchstrings.Matchstring_9__c = metaphone(road.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 8: House number + road + city + house + suburb + postcode (like AFS/PAF pattern 8)
+	matchstrings.Matchstring_8__c = (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.house || "")) + "|" + (metaphone(output.suburb || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 10: City metaphone only
-	matchstrings.Matchstring_10__c = metaphone(city.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 9: House number + road + city + suburb + postcode (like AFS/PAF pattern 9)
+	matchstrings.Matchstring_9__c = (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.suburb || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 11: Postcode digits only
-	matchstrings.Matchstring_11__c = postcode.replace(/[^0-9]/g, '');
+	// Matchstring 10: House number + road + suburb + postcode (like AFS/PAF pattern 10)
+	matchstrings.Matchstring_10__c = (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.suburb || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 12: Road + suburb
-	matchstrings.Matchstring_12__c = metaphone(road.replace(/[^A-Z0-9]/g, '')) + metaphone(suburb.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 11: House number + road + postcode (like AFS/PAF pattern 11)
+	matchstrings.Matchstring_11__c = (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 13: Site name metaphone only
-	matchstrings.Matchstring_13__c = metaphone((record.site_name__c || '').replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 12: House number + road + city + house + suburb (like AFS/PAF pattern 12)
+	matchstrings.Matchstring_12__c = (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.house || "")) + "|" + (metaphone(output.suburb || ""));
 	
-	// Matchstring 14: Combined address metaphone
-	const fullAddress = `${road} ${city}`.replace(/[^A-Z0-9]/g, '');
-	matchstrings.Matchstring_14__c = metaphone(fullAddress);
+	// Matchstring 13: House number + road + city + suburb (like AFS/PAF pattern 13)
+	matchstrings.Matchstring_13__c = (output.house_number || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (metaphone(output.suburb || ""));
 	
-	// Matchstring 15: House number + postcode
-	matchstrings.Matchstring_15__c = houseNumber.replace(/[^0-9]/g, '') + postcode.replace(/[^A-Z0-9]/g, '');
+	// Matchstring 14: House number + city + postcode (like AFS/PAF pattern 14) - FIXED: Added missing pipe
+	matchstrings.Matchstring_14__c = (output.house_number || "") + "|" + (metaphone(output.city || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 16: Symbol group metaphone only
-	matchstrings.Matchstring_16__c = metaphone((record.symbol_group_name__c || '').replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 15: Site name + road + city + postcode (like AFS/PAF pattern 15)
+	matchstrings.Matchstring_15__c = metaphone(record.site_name__c || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 17: County metaphone only
-	matchstrings.Matchstring_17__c = metaphone(county.replace(/[^A-Z0-9]/g, ''));
+	// Matchstring 16: Site name + road + city + postcode (like AFS/PAF pattern 16) - FIXED: Added missing pipe
+	matchstrings.Matchstring_16__c = metaphone(record.site_name__c || "") + "|" + (metaphone(output.road || "")) + "|" + (metaphone(output.city || "")) + "|" + (output.postcode || "").toUpperCase();
 	
-	// Matchstring 18: ITG Site ID (for exact matching)
-	matchstrings.Matchstring_18__c = (record.itg_site_id__c || '').replace(/[^A-Z0-9]/g, '');
+	// Matchstring 17: Site name + postcode (like AFS/PAF pattern 17)
+	matchstrings.Matchstring_17__c = metaphone(record.site_name__c || "") + "|" + (output.postcode || "").toUpperCase();
+	
+	// Matchstring 18: Site name + house number + road (like AFS/PAF pattern 18)
+	matchstrings.Matchstring_18__c = metaphone(record.site_name__c || "") + "|" + (output.house_number || "") + "|" + (metaphone(output.road || ""));
 
 	return matchstrings;
 }
@@ -206,28 +205,28 @@ function generatePinpointMatchstrings(record, libpostalResult) {
 async function updateSalesforceRecords(records) {
 	try {
 		console.log(`Updating ${records.length} records in Salesforce...`);
-		const result = await conn.sobject('Pinpoint__c').update(records);
+		// Use chunking like AFS/PAF scripts
+		let cnk_upd = _(records).chunk(200);
+		let ct_upd = 0;
+		let t_upd = cnk_upd.length;
+		console.log(`\t${t_upd} chunk(s)`);
 		
-		let successCount = 0;
-		let errorCount = 0;
-		
-		if (Array.isArray(result)) {
-			result.forEach((res, index) => {
-				if (res.success) {
-					successCount++;
-				} else {
-					errorCount++;
-					console.error(`Update error for record ${records[index].Id}:`, res.errors);
-				}
-			});
-		} else if (result.success) {
-			successCount = 1;
-		} else {
-			errorCount = 1;
-			console.error('Update error:', result.errors);
+		for (let z of cnk_upd) {
+			ct_upd++;
+			console.log(`\t\tUpdate chunk ${ct_upd} of ${t_upd}`);
+			let run_sfUpdates = await conn.sobject("Pinpoint__c").update(z);
+			console.log("\t", run_sfUpdates);
+			
+			// Log detailed errors like the original script did
+			if (Array.isArray(run_sfUpdates)) {
+				run_sfUpdates.forEach((res, index) => {
+					if (!res.success) {
+						console.error(`Update error for record ${z[index].Id}:`, res.errors);
+					}
+				});
+			}
 		}
-		
-		console.log(`Update complete: ${successCount} success, ${errorCount} errors`);
+		console.log("Updates complete!");
 		
 	} catch (error) {
 		console.error('Batch update error:', error);

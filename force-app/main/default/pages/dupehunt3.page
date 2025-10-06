@@ -1,0 +1,1401 @@
+<apex:page controller="dupehunt3Controller">
+    <!-- #region EXTERNAL RESOURCES -->
+    <apex:includeScript value="{!URLFOR($Resource.jsforce_3_2_2)}"/>
+    <apex:includeScript value="{!URLFOR($Resource.axios_1_9_0)}"/>
+    <apex:includeScript value="{!URLFOR($Resource.papaparse_5_4_1)}"/>
+    <apex:includeScript value="{!URLFOR($Resource.alasql_4_6_5)}"/>
+    <!-- #endregion -->
+
+    <!-- #region HTML STRUCTURE -->
+    <div id="statusDiv">
+        <div class="loading-container">
+            <h2>Loading Data...</h2>
+            <p class="loading-subtitle">Please wait while we fetch and process your data from Salesforce</p>
+            <div class="loader-group">
+                <div class="loader-item">
+                    <div class="loader-header">
+                        <span class="loader-icon">📍</span>
+                        <span class="loader-title">PAF (Postcode Address File)</span>
+                    </div>
+                    <div class="loader-status" id="PAFloadStatus">Initializing...</div>
+                    <div class="progress-bar"><div class="progress-fill" id="PAFprogress"></div></div>
+                    <div class="loader-details" id="PAFloadDetails"></div>
+                </div>
+                <div class="loader-item">
+                    <div class="loader-header">
+                        <span class="loader-icon">🏪</span>
+                        <span class="loader-title">AFS (Customer Data)</span>
+                    </div>
+                    <div class="loader-status" id="AFSloadStatus">Initializing...</div>
+                    <div class="progress-bar"><div class="progress-fill" id="AFSprogress"></div></div>
+                    <div class="loader-details" id="AFSloadDetails"></div>
+                </div>
+                <div class="loader-item">
+                    <div class="loader-header">
+                        <span class="loader-icon">📊</span>
+                        <span class="loader-title">PINPOINT (Site Data)</span>
+                    </div>
+                    <div class="loader-status" id="PINPOINTloadStatus">Initializing...</div>
+                    <div class="progress-bar"><div class="progress-fill" id="PINPOINTprogress"></div></div>
+                    <div class="loader-details" id="PINPOINTloadDetails"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="queryOptions" style="display:none">
+        <div class="controls-panel">
+            <div class="control-group">
+                <label for="queryOptionsSelect">Matchstring Algorithm:</label>
+        <select id="queryOptionsSelect">
+            <option value="1">Matchstring 1</option>
+            <option value="2">Matchstring 2</option>
+            <option value="3">Matchstring 3</option>
+            <option value="4">Matchstring 4</option>
+            <option value="5">Matchstring 5</option>
+            <option value="6">Matchstring 6</option>
+            <option value="7">Matchstring 7</option>
+            <option value="8">Matchstring 8</option>
+            <option value="9">Matchstring 9</option>
+            <option value="10">Matchstring 10</option>
+            <option value="11">Matchstring 11</option>
+            <option value="12">Matchstring 12</option>
+            <option value="13">Matchstring 13</option>
+            <option value="14">Matchstring 14</option>
+            <option value="15">Matchstring 15</option>
+            <option value="16">Matchstring 16</option>
+            <option value="17">Matchstring 17</option>
+            <option value="18">Matchstring 18</option>
+        </select>
+            </div>
+            <div class="control-group">
+                <input type="checkbox" id="showAll"/><label for="showAll">Show All Matches (not just duplicates)</label>
+            </div>
+            <div class="control-group">
+                <button id="runQueryButton" onclick="run_matchstring_query(document.getElementById('queryOptionsSelect').value)">Analyze Matches</button>
+            </div>
+        </div>
+    </div>
+    <div id="outputContainer">
+        <div id="outputTable"></div>
+    </div>
+    <!-- #endregion -->
+
+    <!-- #region CSS STYLES -->
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .loading-container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            max-width: 900px;
+            margin: 40px auto;
+        }
+        
+        .loading-container h2 {
+            margin: 0 0 10px 0;
+            color: #333;
+            font-size: 28px;
+        }
+        
+        .loading-subtitle {
+            color: #666;
+            margin: 0 0 30px 0;
+            font-size: 16px;
+        }
+        
+        .loader-group {
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+        
+        .loader-item {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            background: #fafafa;
+        }
+        
+        .loader-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+        
+        .loader-icon {
+            font-size: 24px;
+        }
+        
+        .loader-title {
+            font-weight: 600;
+            font-size: 18px;
+            color: #333;
+        }
+        
+        .loader-status {
+            color: #0070d2;
+            font-weight: 500;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 8px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #0070d2 0%, #00a1e0 100%);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+        
+        .loader-details {
+            font-size: 13px;
+            color: #666;
+            min-height: 18px;
+        }
+        
+        .loader-item.completed {
+            border-color: #4caf50;
+            background: #f1f8f4;
+        }
+        
+        .loader-item.completed .loader-status {
+            color: #4caf50;
+        }
+        
+        .loader-item.completed .progress-fill {
+            background: linear-gradient(90deg, #4caf50 0%, #66bb6a 100%);
+            width: 100%;
+        }
+        
+        .controls-panel {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        .control-group label {
+            display: inline-block;
+            width: 150px;
+            font-weight: 500;
+        }
+        
+        select, input[type="checkbox"] {
+            margin-right: 10px;
+        }
+        
+        button {
+            background: #0070d2;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background: #005fb2;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .match-group {
+            background: white;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            overflow: hidden;
+            flex: 1;
+            margin-right: 15px;
+        }
+        
+        .match-group:last-child {
+            margin-right: 0;
+        }
+        
+        .groups-container {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .groups-container {
+            flex-direction: column;
+        }
+        
+        .match-header {
+            background: #f8f9fa;
+            padding: 15px 20px;
+            border-bottom: 1px solid #e9ecef;
+            font-weight: 600;
+            color: #495057;
+        }
+        
+        .matchstring-display {
+            font-family: monospace;
+            font-size: 12px;
+            color: #6c757d;
+            margin-top: 5px;
+        }
+        
+        .records-container {
+            padding: 0;
+        }
+        
+        .record-item {
+            display: flex;
+            flex-direction: column;
+            padding: 12px 15px;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            background: white;
+            transition: background-color 0.2s;
+            min-height: auto;
+        }
+        
+        .record-item:hover {
+            background-color: #f8f9fa;
+        }
+        
+        .record-item:last-child {
+            border-bottom: none;
+        }
+        
+        .record-type {
+            width: fit-content;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            text-align: center;
+            margin-bottom: 8px;
+        }
+        
+        .record-type.paf {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .record-type.afs {
+            background: #f3e5f5;
+            color: #7b1fa2;
+        }
+
+        .record-type.pinpoint {
+            background: #fff3e0;
+            color: #e65100;
+        }
+        
+        .record-content {
+            flex: 1;
+        }
+        
+        .record-id {
+            font-family: monospace;
+            font-size: 12px;
+            color: #6c757d;
+            margin-bottom: 5px;
+        }
+        
+        .record-id a {
+            color: #0070d2;
+            text-decoration: none;
+        }
+        
+        .record-id a:hover {
+            text-decoration: underline;
+        }
+        
+        .address-details {
+            font-size: 14px;
+            line-height: 1.4;
+            margin-bottom: 5px;
+        }
+        
+        .account-fascia {
+            font-size: 12px;
+            color: #28a745;
+            font-weight: 500;
+        }
+        
+        .site-details {
+            font-size: 12px;
+            color: #17a2b8;
+            font-weight: 500;
+        }
+        
+        .relationship-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .parent-button {
+            font-size: 12px;
+            padding: 6px 12px;
+            border: 1px solid #0070d2;
+            border-radius: 4px;
+            background: white;
+            color: #0070d2;
+            cursor: pointer;
+            text-align: center;
+        }
+        
+        .parent-button:hover {
+            background: #0070d2;
+            color: white;
+        }
+        
+        .record-item.already-parented {
+            border-left: 4px solid #28a745;
+            background-color: #f8fff9;
+        }
+        
+        .record-item.parent-missing {
+            border-left: 4px solid #dc3545;
+            background-color: #fff8f8;
+        }
+        
+        .existing-parent {
+            font-size: 11px;
+            color: #6c757d;
+            margin-top: 5px;
+            padding: 4px 8px;
+            border-radius: 3px;
+            background: #f8f9fa;
+        }
+        
+        .existing-parent.in-group {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .existing-parent.missing {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        
+        .relationship-indicator {
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: #e9ecef;
+            color: #6c757d;
+        }
+        
+        .relationship-indicator.parent {
+            background: #d4edda;
+            color: #155724;
+        }
+        
+        .relationship-indicator.child {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        .hierarchy-indent {
+            margin-left: 30px;
+            border-left: 2px solid #e9ecef;
+            padding-left: 15px;
+        }
+        
+        .relationship-tree {
+            margin-top: 10px;
+        }
+        
+        .tree-node {
+            margin-bottom: 8px;
+            position: relative;
+        }
+        
+        .tree-node.parent {
+            font-weight: 600;
+        }
+        
+        .tree-node.child {
+            margin-left: 20px;
+            position: relative;
+        }
+        
+        .tree-node.child::before {
+            content: '';
+            position: absolute;
+            left: -15px;
+            top: 50%;
+            width: 10px;
+            height: 1px;
+            background: #dee2e6;
+        }
+        
+        .tree-node.child::after {
+            content: '';
+            position: absolute;
+            left: -15px;
+            top: 0;
+            width: 1px;
+            height: 50%;
+            background: #dee2e6;
+        }
+        
+        .tree-node.child:last-child::after {
+            height: 50%;
+        }
+        
+        .tree-node.child:first-child::after {
+            top: 50%;
+            height: 50%;
+        }
+        
+        .tree-node.child:only-child::after {
+            display: none;
+        }
+        
+        .relationship-summary {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 10px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+        
+        .relationship-line {
+            color: #6c757d;
+            font-style: italic;
+        }
+        
+        .relationship-actions {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #e9ecef;
+        }
+        
+        .relationship-actions button {
+            font-size: 12px;
+            padding: 5px 10px;
+            margin-right: 5px;
+        }
+        
+        .clear-relationship {
+            background: #dc3545;
+        }
+        
+        .clear-relationship:hover {
+            background: #c82333;
+        }
+        
+        .no-matches {
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+            font-style: italic;
+        }
+    </style>
+    <!-- #endregion -->
+
+    <!-- #region JAVASCRIPT LOGIC -->
+    <script>
+        let accessToken = '{!$Api.Session_Id}';
+        const apiVersion = 'v63.0',
+                    conn = new jsforce.Connection({accessToken}),
+                    instanceUrl = '{!LEFT($Api.Partner_Server_URL_630, FIND("/services", $Api.Partner_Server_URL_630) - 1)}',
+                    statusDiv = document.getElementById('statusDiv');
+        
+        alasql.fn.isNull = z=>z===null;
+        alasql.fn.isAnyof = (n,h)=>h.includes(n);                                           
+        
+        document.addEventListener('DOMContentLoaded', async()=>{
+            // Create PAF (Address) table
+            await alasql(`CREATE TABLE PAF([Address_Key__c] STRING,[Building_Name__c] STRING,[Building_Number__c] STRING,[Delivery_Point_Suffix__c] STRING,[Department_Name__c] STRING,[Dependent_Locality__c] STRING,[Dependent_Thoroughfare_Descriptor__c] STRING,[Double_Dependent_Locality__c] STRING,[Id] STRING,[Locality_Key__c] STRING,[Matchstring_1__c] STRING,[Matchstring_10__c] STRING,[Matchstring_11__c] STRING,[Matchstring_12__c] STRING,[Matchstring_13__c] STRING,[Matchstring_14__c] STRING,[Matchstring_15__c] STRING,[Matchstring_16__c] STRING,[Matchstring_17__c] STRING,[Matchstring_18__c] STRING,[Matchstring_2__c] STRING,[Matchstring_3__c] STRING,[Matchstring_4__c] STRING,[Matchstring_5__c] STRING,[Matchstring_6__c] STRING,[Matchstring_7__c] STRING,[Matchstring_8__c] STRING,[Matchstring_9__c] STRING,[Matchstrings_Dirty__c] STRING,[Name] STRING,[Number_of_Households__c] STRING,[Organisation_Key__c] STRING,[Organisation_Name__c] STRING,[PO_Box__c] STRING,[Postcode__c] STRING,[Postcode_Type__c] STRING,[Posttown__c] STRING,[Source__c] STRING,[SU_Organisation_Indicator__c] STRING,[Sub_Building_Name__c] STRING,[Thoroughfare_Descriptor__c] STRING,[UDPRN2__c] STRING);
+            CREATE INDEX idx_paf_Id ON PAF(Id);
+            CREATE INDEX idx_paf_Matchstring_1 ON PAF(Matchstring_1__c);
+            CREATE INDEX idx_paf_Matchstring_2 ON PAF(Matchstring_2__c);
+            CREATE INDEX idx_paf_Matchstring_3 ON PAF(Matchstring_3__c);
+            CREATE INDEX idx_paf_Matchstring_4 ON PAF(Matchstring_4__c);
+            CREATE INDEX idx_paf_Matchstring_5 ON PAF(Matchstring_5__c);
+            CREATE INDEX idx_paf_Matchstring_6 ON PAF(Matchstring_6__c);
+            CREATE INDEX idx_paf_Matchstring_7 ON PAF(Matchstring_7__c);
+            CREATE INDEX idx_paf_Matchstring_8 ON PAF(Matchstring_8__c);
+            CREATE INDEX idx_paf_Matchstring_9 ON PAF(Matchstring_9__c);
+            CREATE INDEX idx_paf_Matchstring_10 ON PAF(Matchstring_10__c);
+            CREATE INDEX idx_paf_Matchstring_11 ON PAF(Matchstring_11__c);
+            CREATE INDEX idx_paf_Matchstring_12 ON PAF(Matchstring_12__c);
+            CREATE INDEX idx_paf_Matchstring_13 ON PAF(Matchstring_13__c);
+            CREATE INDEX idx_paf_Matchstring_14 ON PAF(Matchstring_14__c);
+            CREATE INDEX idx_paf_Matchstring_15 ON PAF(Matchstring_15__c);
+            CREATE INDEX idx_paf_Matchstring_16 ON PAF(Matchstring_16__c);
+            CREATE INDEX idx_paf_Matchstring_17 ON PAF(Matchstring_17__c);
+            CREATE INDEX idx_paf_Matchstring_18 ON PAF(Matchstring_18__c);
+            `);
+
+            // Create AFS (Customer) table
+            await alasql(`CREATE TABLE AFS([Account__c] STRING,[Account2__c] STRING,[Active_NoSync__c] STRING,[AFS_District__c] STRING,[AFS_Postcode__c] STRING,[BAT_Account__c] STRING,[BranchRef__c] STRING,[CUS_Addr1__c] STRING,[CUS_Addr2__c] STRING,[CUS_City__c] STRING,[CUS_CL10_Text__c] STRING,[CUS_CL11_Text__c] STRING,[CUS_CL12_Text__c] STRING,[CUS_CL5_Text__c] STRING,[CUS_CL7_Text__c] STRING,[CUS_CL8_Text__c] STRING,[CUS_CL9_Text__c] STRING,[CUS_Country__c] STRING,[CUS_Created__c] STRING,[CUS_CreatedInt__c] STRING,[CUS_Distrib__c] STRING,[CUS_Email__c] STRING,[CUS_ID__c] STRING,[CUS_Lat__c] STRING,[CUS_Level1_Id__c] STRING,[CUS_Level1_Name__c] STRING,[CUS_Level10_Id__c] STRING,[CUS_Level10_Name__c] STRING,[CUS_Level11_Id__c] STRING,[CUS_Level11_Name__c] STRING,[CUS_Level12_Id__c] STRING,[CUS_Level12_Name__c] STRING,[CUS_Level2_Id__c] STRING,[CUS_Level2_Name__c] STRING,[CUS_Level3_Id__c] STRING,[CUS_Level3_Name__c] STRING,[CUS_Level4_Id__c] STRING,[CUS_Level4_Name__c] STRING,[CUS_Level5_Id__c] STRING,[CUS_Level5_Name__c] STRING,[CUS_Level6_Id__c] STRING,[CUS_Level6_Name__c] STRING,[CUS_Level7_Id__c] STRING,[CUS_Level7_Name__c] STRING,[CUS_Level8_Id__c] STRING,[CUS_Level8_Name__c] STRING,[CUS_Level9_Id__c] STRING,[CUS_Level9_Name__c] STRING,[CUS_Long__c] STRING,[CUS_LReserved__c] STRING,[CUS_LReserved2__c] STRING,[CUS_Mobile__c] STRING,[CUS_Name3__c] STRING,[CUS_Name4__c] STRING,[CUS_NReserved__c] STRING,[CUS_NReserved2__c] STRING,[CUS_Phone__c] STRING,[CUS_RegCode__c] STRING,[CUS_State__c] STRING,[CUS_TReserved2__c] STRING,[CUS_Tstamp__c] STRING,[CUS_TstampInt__c] STRING,[CUS_VATCode__c] STRING,[Fascia__c] STRING,[Id] STRING,[Matchstring_1__c] STRING,[Matchstring_10__c] STRING,[Matchstring_11__c] STRING,[Matchstring_12__c] STRING,[Matchstring_13__c] STRING,[Matchstring_14__c] STRING,[Matchstring_15__c] STRING,[Matchstring_16__c] STRING,[Matchstring_17__c] STRING,[Matchstring_18__c] STRING,[Matchstring_2__c] STRING,[Matchstring_3__c] STRING,[Matchstring_4__c] STRING,[Matchstring_5__c] STRING,[Matchstring_6__c] STRING,[Matchstring_7__c] STRING,[Matchstring_8__c] STRING,[Matchstring_9__c] STRING,[Matchstrings_Dirty__c] STRING,[Name] STRING,[Outlet_Type__c] STRING,[PAF_Record__c] STRING,[Retailer_ID__c] STRING,[Sector__c] STRING,[Source__c] STRING,[StoreName__c] STRING,[TER_ID_Parent__c] STRING,[TER_ID_Primary__c] STRING,[TER_Name_Parent__c] STRING,[TER_Name_Primary__c] STRING,[USR_ID_Parent__c] STRING,[USR_ID_Primary__c] STRING,[USR_Name_Parent__c] STRING,[USR_Name_Primary__c] STRING);
+            CREATE INDEX idx_afs_Id ON AFS(Id);
+            CREATE INDEX idx_afs_Matchstring_1 ON AFS(Matchstring_1__c);
+            CREATE INDEX idx_afs_Matchstring_2 ON AFS(Matchstring_2__c);
+            CREATE INDEX idx_afs_Matchstring_3 ON AFS(Matchstring_3__c);
+            CREATE INDEX idx_afs_Matchstring_4 ON AFS(Matchstring_4__c);
+            CREATE INDEX idx_afs_Matchstring_5 ON AFS(Matchstring_5__c);
+            CREATE INDEX idx_afs_Matchstring_6 ON AFS(Matchstring_6__c);
+            CREATE INDEX idx_afs_Matchstring_7 ON AFS(Matchstring_7__c);
+            CREATE INDEX idx_afs_Matchstring_8 ON AFS(Matchstring_8__c);
+            CREATE INDEX idx_afs_Matchstring_9 ON AFS(Matchstring_9__c);
+            CREATE INDEX idx_afs_Matchstring_10 ON AFS(Matchstring_10__c);
+            CREATE INDEX idx_afs_Matchstring_11 ON AFS(Matchstring_11__c);
+            CREATE INDEX idx_afs_Matchstring_12 ON AFS(Matchstring_12__c);
+            CREATE INDEX idx_afs_Matchstring_13 ON AFS(Matchstring_13__c);
+            CREATE INDEX idx_afs_Matchstring_14 ON AFS(Matchstring_14__c);
+            CREATE INDEX idx_afs_Matchstring_15 ON AFS(Matchstring_15__c);
+            CREATE INDEX idx_afs_Matchstring_16 ON AFS(Matchstring_16__c);
+            CREATE INDEX idx_afs_Matchstring_17 ON AFS(Matchstring_17__c);
+            CREATE INDEX idx_afs_Matchstring_18 ON AFS(Matchstring_18__c);`);
+
+            // Create Pinpoint table
+            await alasql(`CREATE TABLE PINPOINT([Id] STRING,[itg_site_id__c] STRING,[symbol_group_name__c] STRING,[site_name__c] STRING,[address_1__c] STRING,[address_2__c] STRING,[address_3__c] STRING,[city__c] STRING,[county__c] STRING,[post_code1__c] STRING,[post_code2__c] STRING,[region__c] STRING,[Matchstring_1__c] STRING,[Matchstring_10__c] STRING,[Matchstring_11__c] STRING,[Matchstring_12__c] STRING,[Matchstring_13__c] STRING,[Matchstring_14__c] STRING,[Matchstring_15__c] STRING,[Matchstring_16__c] STRING,[Matchstring_17__c] STRING,[Matchstring_18__c] STRING,[Matchstring_2__c] STRING,[Matchstring_3__c] STRING,[Matchstring_4__c] STRING,[Matchstring_5__c] STRING,[Matchstring_6__c] STRING,[Matchstring_7__c] STRING,[Matchstring_8__c] STRING,[Matchstring_9__c] STRING,[Matchstrings_Dirty__c] STRING,[PAF_Record__c] STRING);
+            CREATE INDEX idx_pinpoint_Id ON PINPOINT(Id);
+            CREATE INDEX idx_pinpoint_Matchstring_1 ON PINPOINT(Matchstring_1__c);
+            CREATE INDEX idx_pinpoint_Matchstring_2 ON PINPOINT(Matchstring_2__c);
+            CREATE INDEX idx_pinpoint_Matchstring_3 ON PINPOINT(Matchstring_3__c);
+            CREATE INDEX idx_pinpoint_Matchstring_4 ON PINPOINT(Matchstring_4__c);
+            CREATE INDEX idx_pinpoint_Matchstring_5 ON PINPOINT(Matchstring_5__c);
+            CREATE INDEX idx_pinpoint_Matchstring_6 ON PINPOINT(Matchstring_6__c);
+            CREATE INDEX idx_pinpoint_Matchstring_7 ON PINPOINT(Matchstring_7__c);
+            CREATE INDEX idx_pinpoint_Matchstring_8 ON PINPOINT(Matchstring_8__c);
+            CREATE INDEX idx_pinpoint_Matchstring_9 ON PINPOINT(Matchstring_9__c);
+            CREATE INDEX idx_pinpoint_Matchstring_10 ON PINPOINT(Matchstring_10__c);
+            CREATE INDEX idx_pinpoint_Matchstring_11 ON PINPOINT(Matchstring_11__c);
+            CREATE INDEX idx_pinpoint_Matchstring_12 ON PINPOINT(Matchstring_12__c);
+            CREATE INDEX idx_pinpoint_Matchstring_13 ON PINPOINT(Matchstring_13__c);
+            CREATE INDEX idx_pinpoint_Matchstring_14 ON PINPOINT(Matchstring_14__c);
+            CREATE INDEX idx_pinpoint_Matchstring_15 ON PINPOINT(Matchstring_15__c);
+            CREATE INDEX idx_pinpoint_Matchstring_16 ON PINPOINT(Matchstring_16__c);
+            CREATE INDEX idx_pinpoint_Matchstring_17 ON PINPOINT(Matchstring_17__c);
+            CREATE INDEX idx_pinpoint_Matchstring_18 ON PINPOINT(Matchstring_18__c);`);
+
+            // Load data in parallel for better performance
+            await Promise.all([
+                dupehunt_go({name:'PAF',query: getAddressQuery()}),
+                dupehunt_go({name:'AFS',query: getCustomerQuery()}),
+                dupehunt_go({name:'PINPOINT',query: getPinpointQuery()})
+            ]);
+        });
+
+        let data_done = { PAF: false, AFS: false, PINPOINT: false };
+
+        // Generic data loading configuration
+        function getAddressQuery() {
+            return 'SELECT Id,Building_Name__c,Building_Number__c,Thoroughfare_Descriptor__c,Posttown__c,Dependent_Locality__c,Postcode__c,Organisation_Name__c,Matchstring_1__c,Matchstring_2__c,Matchstring_3__c,Matchstring_4__c,Matchstring_5__c,Matchstring_6__c,Matchstring_7__c,Matchstring_8__c,Matchstring_9__c,Matchstring_10__c,Matchstring_11__c,Matchstring_12__c,Matchstring_13__c,Matchstring_14__c,Matchstring_15__c,Matchstring_16__c,Matchstring_17__c,Matchstring_18__c FROM PAF__c';
+        }
+        
+        function getCustomerQuery() {
+            return 'SELECT Id,CUS_Addr1__c,CUS_Addr2__c,CUS_City__c,AFS_District__c,AFS_Postcode__c,Account__c,Fascia__c,StoreName__c,PAF_Record__c,Matchstring_1__c,Matchstring_2__c,Matchstring_3__c,Matchstring_4__c,Matchstring_5__c,Matchstring_6__c,Matchstring_7__c,Matchstring_8__c,Matchstring_9__c,Matchstring_10__c,Matchstring_11__c,Matchstring_12__c,Matchstring_13__c,Matchstring_14__c,Matchstring_15__c,Matchstring_16__c,Matchstring_17__c,Matchstring_18__c FROM AFS__c';
+        }
+        
+        function getPinpointQuery() {
+            return 'SELECT Id,itg_site_id__c,symbol_group_name__c,site_name__c,address_1__c,address_2__c,address_3__c,city__c,county__c,post_code1__c,post_code2__c,region__c,Matchstring_1__c,Matchstring_10__c,Matchstring_11__c,Matchstring_12__c,Matchstring_13__c,Matchstring_14__c,Matchstring_15__c,Matchstring_16__c,Matchstring_17__c,Matchstring_18__c,Matchstring_2__c,Matchstring_3__c,Matchstring_4__c,Matchstring_5__c,Matchstring_6__c,Matchstring_7__c,Matchstring_8__c,Matchstring_9__c,Matchstrings_Dirty__c,PAF_Record__c FROM Pinpoint__c';
+        }
+        
+        
+        // Loads data from Salesforce using Bulk API and populates AlaSQL tables
+        async function dupehunt_go(jd){
+            const statusEl = document.getElementById(`${jd.name}loadStatus`);
+            const detailsEl = document.getElementById(`${jd.name}loadDetails`);
+            const progressEl = document.getElementById(`${jd.name}progress`);
+            const loaderItem = statusEl.closest('.loader-item');
+            
+            try {
+                // Step 1: Create bulk query job
+                statusEl.textContent = 'Creating bulk query job...';
+                progressEl.style.width = '10%';
+                
+                const job = await conn.requestPost(`/services/data/${apiVersion}/jobs/query`, {
+                    operation: 'query',
+                    query: jd.query
+                });
+                
+                detailsEl.textContent = `Job ID: ${job.id}`;
+                
+                // Step 2: Wait for job completion
+                statusEl.textContent = 'Waiting for Salesforce to process query...';
+                progressEl.style.width = '30%';
+                
+                let jobStatus = null;
+                let waitTime = 0;
+                do {
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                    waitTime += 2;
+                    jobStatus = await conn.request(`/services/data/${apiVersion}/jobs/query/${job.id}`);
+                    detailsEl.textContent = `Job ID: ${job.id} | Status: ${jobStatus.state} | Wait time: ${waitTime}s`;
+                } while (jobStatus.state !== 'JobComplete' && jobStatus.state !== 'Failed');
+                
+                if (jobStatus.state === 'Failed') {
+                    throw new Error(`Query job failed: ${jobStatus.errorMessage || 'Unknown error'}`);
+                }
+                
+                progressEl.style.width = '50%';
+                
+                // Step 3: Download results in batches
+                statusEl.textContent = 'Downloading results...';
+                let locator = null, batchNum = 0, allResults = [];
+                
+                do {
+                    const response = await axios.get(
+                        `${instanceUrl}/services/data/${apiVersion}/jobs/query/${job.id}/results${locator ? `?locator=${locator}` : ''}`,
+                        { headers: { Authorization: `Bearer ${accessToken}` } }
+                    );
+                    
+                    let pp = Papa.parse(response.data, { header: true, skipEmptyLines: true });
+                    allResults = [...allResults, ...pp.data];
+                    locator = response.headers['sforce-locator'];
+                    batchNum++;
+                    
+                    const progress = 50 + (40 * Math.min(batchNum / 10, 1));
+                    progressEl.style.width = `${progress}%`;
+                    statusEl.textContent = `Downloading batch ${batchNum}...`;
+                    detailsEl.textContent = `Downloaded ${allResults.length.toLocaleString()} records so far`;
+                } while (locator && locator !== 'null');
+                
+                // Step 4: Load into AlaSQL
+                statusEl.textContent = 'Loading data into memory...';
+                progressEl.style.width = '95%';
+                detailsEl.textContent = `Processing ${allResults.length.toLocaleString()} records`;
+                
+                await new Promise(resolve => setTimeout(resolve, 100));
+                alasql.tables[jd.name].data = allResults;
+                
+                // Step 5: Complete
+                statusEl.textContent = '✓ Complete';
+                progressEl.style.width = '100%';
+                detailsEl.textContent = `${allResults.length.toLocaleString()} records loaded successfully`;
+                loaderItem.classList.add('completed');
+                
+                data_done[jd.name] = true;
+                is_everything_loaded();
+                
+            } catch (error) {
+                statusEl.textContent = '✗ Error';
+                statusEl.style.color = '#d32f2f';
+                detailsEl.textContent = `Error: ${error.message}`;
+                progressEl.style.background = '#d32f2f';
+                console.error(`Error loading ${jd.name}:`, error);
+            }
+        }
+
+        
+        function nextFrame() { return new Promise(resolve => requestAnimationFrame(resolve)); }
+        
+        // Checks if all data tables are loaded and shows query options when ready
+        function is_everything_loaded(){
+            let allLoaded = true;
+            for(let z of Object.keys(data_done)){
+                if(!data_done[z]){
+                    allLoaded = false;
+                }
+            }
+            
+            if(allLoaded) {
+                // Hide loading screen and show query interface
+                setTimeout(() => {
+                    document.getElementById('statusDiv').style.display = 'none';
+                    document.getElementById('queryOptions').style.display = '';
+                }, 1000); // Brief delay to show completion
+            }
+        }
+
+        let currentMatches = [];
+        let relationships = {};
+
+        // Main query function that finds and displays matching records using AlaSQL
+        async function run_matchstring_query(ms_nr){
+            const showAll = document.getElementById('showAll').checked;
+            
+            document.getElementById('runQueryButton').disabled=true;
+            document.getElementById('outputTable').innerHTML = '<div class="no-matches">Analyzing matches... please wait</div>';
+            await nextFrame();
+
+            // Enhanced query to include all three object types with UNION
+            const msqAFS = alasql(`SELECT a.Id a_Id, a.Matchstring_${ms_nr}__c TheMatchstring, p.Id p_Id, p.Building_Name__c p_Building_Name, p.Building_Number__c p_Building_Number, p.Thoroughfare_Descriptor__c p_Thoroughfare_Descriptor, p.Posttown__c p_Posttown, p.Dependent_Locality__c p_Dependent_Locality, p.Postcode__c p_Postcode, p.Organisation_Name__c p_Organisation_Name, a.CUS_Addr1__c a_CUS_Addr1, a.CUS_Addr2__c a_CUS_Addr2, a.CUS_City__c a_CUS_City, a.AFS_District__c a_AFS_District, a.AFS_Postcode__c a_Postcode, a.Account__c a_Account, a.Fascia__c a_Fascia, a.StoreName__c a_StoreName, a.PAF_Record__c a_PAF_Record, 'AFS' as RecordType FROM AFS a JOIN PAF p ON p.Matchstring_${ms_nr}__c=a.Matchstring_${ms_nr}__c WHERE a.Matchstring_${ms_nr}__c IS NOT NULL AND a.Matchstring_${ms_nr}__c != ''`);
+            
+            const msqPinpoint = alasql(`SELECT pin.Id pin_Id, pin.Matchstring_${ms_nr}__c TheMatchstring, p.Id p_Id, p.Building_Name__c p_Building_Name, p.Building_Number__c p_Building_Number, p.Thoroughfare_Descriptor__c p_Thoroughfare_Descriptor, p.Posttown__c p_Posttown, p.Dependent_Locality__c p_Dependent_Locality, p.Postcode__c p_Postcode, p.Organisation_Name__c p_Organisation_Name, pin.address_1__c pin_address_1, pin.address_2__c pin_address_2, pin.address_3__c pin_address_3, pin.city__c pin_city, pin.county__c pin_county, pin.post_code1__c pin_postcode1, pin.post_code2__c pin_postcode2, pin.site_name__c pin_site_name, pin.symbol_group_name__c pin_symbol_group, pin.itg_site_id__c pin_site_id, pin.PAF_Record__c pin_PAF_Record, 'PINPOINT' as RecordType FROM PINPOINT pin JOIN PAF p ON p.Matchstring_${ms_nr}__c=pin.Matchstring_${ms_nr}__c WHERE pin.Matchstring_${ms_nr}__c IS NOT NULL AND pin.Matchstring_${ms_nr}__c != ''`);
+
+            // Combine all results
+            const allMatches = [...msqAFS, ...msqPinpoint];
+            let msqc = new Set(); 
+            for(let z of allMatches) msqc.add(z.TheMatchstring);
+
+            currentMatches = [];
+            relationships = {};
+
+            let outputHTML = '';
+
+            for(let matchstring of msqc){
+                const matchingRecords = allMatches.filter(x=>x.TheMatchstring == matchstring);
+                if(matchingRecords.length > (showAll?0:1)) {
+                    const matchGroup = {
+                        matchstring: matchstring,
+                        addressRecords: [],
+                        customerRecords: [],
+                        pinpointRecords: []
+                    };
+                    
+                    let seenAddresses = new Set(), seenCustomers = new Set(), seenPinpoints = new Set();
+
+                    // Process all matching records
+                    for(let record of matchingRecords){
+                        // Add unique address records
+                        if(!seenAddresses.has(record.p_Id)) {
+                            matchGroup.addressRecords.push({
+                                id: record.p_Id,
+                                type: 'PAF',
+                                address: `${record.p_Building_Name || ''} ${record.p_Building_Number || ''} ${record.p_Thoroughfare_Descriptor || ''}, ${record.p_Posttown || ''}, ${record.p_Dependent_Locality || ''}, ${record.p_Postcode || ''}`.replace(/,\s*,/g, ',').replace(/^,\s*|,\s*$/g, ''),
+                                organisation: record.p_Organisation_Name || 'N/A',
+                                account: null,
+                                fascia: null
+                            });
+                            seenAddresses.add(record.p_Id);
+                        }
+
+                        // Add unique customer records (AFS)
+                        if(record.RecordType === 'AFS' && !seenCustomers.has(record.a_Id)) {
+                            matchGroup.customerRecords.push({
+                                id: record.a_Id,
+                                type: 'AFS',
+                                address: `${record.a_CUS_Addr1 || ''}, ${record.a_CUS_Addr2 || ''}, ${record.a_CUS_City || ''}, ${record.a_AFS_District || ''}, ${record.a_Postcode || ''}`.replace(/,\s*,/g, ',').replace(/^,\s*|,\s*$/g, ''),
+                                account: record.a_Account || 'N/A',
+                                fascia: record.a_Fascia || 'N/A',
+                                storeName: record.a_StoreName || 'N/A',
+                                existingAddressParent: record.a_PAF_Record
+                            });
+                            seenCustomers.add(record.a_Id);
+                        }
+
+                        // Add unique Pinpoint records
+                        if(record.RecordType === 'PINPOINT' && !seenPinpoints.has(record.pin_Id)) {
+                            const fullPostcode = `${record.pin_postcode1 || ''} ${record.pin_postcode2 || ''}`.trim();
+                            matchGroup.pinpointRecords.push({
+                                id: record.pin_Id,
+                                type: 'PINPOINT',
+                                address: `${record.pin_address_1 || ''}, ${record.pin_address_2 || ''}, ${record.pin_address_3 || ''}, ${record.pin_city || ''}, ${record.pin_county || ''}, ${fullPostcode}`.replace(/,\s*,/g, ',').replace(/^,\s*|,\s*$/g, ''),
+                                siteName: record.pin_site_name || 'N/A',
+                                symbolGroup: record.pin_symbol_group || 'N/A',
+                                siteId: record.pin_site_id || 'N/A',
+                                existingAddressParent: record.pin_PAF_Record
+                            });
+                            seenPinpoints.add(record.pin_Id);
+                        }
+                    }
+
+                    currentMatches.push(matchGroup);
+                }
+            }
+
+            if(currentMatches.length === 0) {
+                outputHTML = '<div class="no-matches">No matches found for the selected criteria.</div>';
+            } else {
+                outputHTML = generate_match_groups_html(currentMatches);
+            }
+
+            document.getElementById('outputTable').innerHTML = outputHTML;
+            document.getElementById('runQueryButton').disabled = false;
+        }
+
+        // Generates HTML for all match groups containing PAF, AFS, and Pinpoint records
+        function generate_match_groups_html(matches) {
+            let html = '<div class="groups-container">';
+            
+            matches.forEach((group, groupIndex) => {
+                const totalRecords = group.addressRecords.length + group.customerRecords.length + group.pinpointRecords.length;
+                
+                html += `
+                    <div class="match-group">
+                        <div class="match-header">
+                            Match Group ${groupIndex + 1} (${group.addressRecords.length} PAF, ${group.customerRecords.length} AFS, ${group.pinpointRecords.length} PINPOINT)
+                            <div class="matchstring-display">${group.matchstring}</div>
+                        </div>
+                        <div class="records-container">
+                `;
+
+                // Display address records first (they're the parents)
+                group.addressRecords.forEach((record, recordIndex) => {
+                    html += generate_record_html(record, group, 'paf', recordIndex);
+                });
+
+                // Display customer records
+                group.customerRecords.forEach((record, recordIndex) => {
+                    html += generate_record_html(record, group, 'afs', recordIndex);
+                });
+
+                // Display Pinpoint records
+                group.pinpointRecords.forEach((record, recordIndex) => {
+                    html += generate_record_html(record, group, 'pinpoint', recordIndex);
+                });
+
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += '</div>';
+            return html;
+        }
+
+        function parent_all_to_address(groupIndex, addressId) {
+            const group = currentMatches[groupIndex];
+            if (!group || (!group.customerRecords.length && !group.pinpointRecords.length)) {
+                alert('No customer or Pinpoint records to parent in this group');
+                return;
+            }
+            
+            const groupRelationships = {};
+            
+            // Add customer records to relationships
+            group.customerRecords.forEach(customer => groupRelationships[customer.id] = addressId);
+            
+            // Add Pinpoint records to relationships
+            group.pinpointRecords.forEach(pinpoint => groupRelationships[pinpoint.id] = addressId);
+            
+            const button = event.target;
+            const originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Saving...';
+            
+            dupehunt3Controller.saveRelationships(JSON.stringify(groupRelationships), (result, serverEvent) => {
+                if (serverEvent.status && result.success) {
+                    Object.assign(relationships, groupRelationships);
+                    document.getElementById('outputTable').innerHTML = generate_match_groups_html(currentMatches);
+                    alert(`✅ Successfully parented ${result.afsUpdated + result.pinpointUpdated} records to address ${addressId}`);
+                } else {
+                    alert('❌ Error saving relationships: ' + (result.message || serverEvent.message));
+                    button.disabled = false;
+                    button.textContent = originalText;
+                }
+            });
+        }
+        
+        // Checks if an existing parent record is within the current match group
+        function is_parent_in_group(parentId, group) {
+            if (!parentId) return false;
+            
+            return group.addressRecords.some(addr => addr.id === parentId) || 
+                   group.customerRecords.some(cust => cust.id === parentId) ||
+                   group.pinpointRecords.some(pin => pin.id === parentId);
+        }
+
+        // Generates HTML for a single record card with relationship controls
+        function generate_record_html(record, group, type, index) {
+            const groupIndex = currentMatches.indexOf(group);
+            let recordClasses = 'record-item';
+            let existingParentInfo = '';
+            
+            // Check for existing parent relationships for customer and Pinpoint records
+            if (record.type === 'AFS' || record.type === 'PINPOINT') {
+                const existingParent = record.existingAddressParent;
+                const newParent = relationships[record.id];
+                
+                // Priority: new relationship > existing relationship
+                const activeParent = newParent || existingParent;
+                
+                if (activeParent) {
+                    const parentInGroup = is_parent_in_group(activeParent, group);
+                    if (parentInGroup) {
+                        recordClasses += ' already-parented';
+                        if (newParent) {
+                            existingParentInfo = `<div class="existing-parent in-group">✓ Parented to ${activeParent} (saved)</div>`;
+                        } else {
+                            existingParentInfo = `<div class="existing-parent in-group">✓ Already parented to ${activeParent} (in this group)</div>`;
+                        }
+                    } else {
+                        recordClasses += ' parent-missing';
+                        existingParentInfo = `<div class="existing-parent missing">⚠ Parented to ${activeParent} (not in group)</div>`;
+                    }
+                }
+            }
+            
+            // Generate button controls based on record type
+            let controls = '';
+            if (record.type === 'PAF' && (group.customerRecords.length > 0 || group.pinpointRecords.length > 0)) {
+                const totalChildren = group.customerRecords.length + group.pinpointRecords.length;
+                controls = `
+                    <div class="relationship-controls">
+                        <button class="parent-button" onclick="parent_all_to_address(${groupIndex}, '${record.id}')">
+                            Parent all ${totalChildren} records to this address
+                        </button>
+                    </div>
+                `;
+            } else if (record.type === 'AFS' && group.customerRecords.length > 1) {
+                // Only show merge button on the FIRST AFS record in the group
+                const isFirstCustomer = group.customerRecords.findIndex(cust => cust.id === record.id) === 0;
+                
+                if (isFirstCustomer) {
+                    controls = `
+                        <div class="relationship-controls">
+                            <button class="parent-button" onclick="showGroupMergeSelector(${groupIndex})" 
+                                    style="background: #007bff; border-color: #007bff; color: white; margin-top: 5px; font-weight: bold;">
+                                🔄 Merge AFS Records
+                            </button>
+                        </div>
+                    `;
+                }
+            }
+            
+            // Generate record-specific content
+            let recordSpecificContent = '';
+            if (record.type === 'AFS') {
+                recordSpecificContent = `<div class="account-fascia">Account: ${record.account}, Fascia: ${record.fascia}, Store: ${record.storeName}</div>`;
+            } else if (record.type === 'PINPOINT') {
+                recordSpecificContent = `<div class="site-details">Site: ${record.siteName}, Group: ${record.symbolGroup}, ID: ${record.siteId}</div>`;
+            } else if (record.type === 'PAF') {
+                recordSpecificContent = `<div class="account-fascia">Organisation: ${record.organisation}</div>`;
+            }
+            
+            return `
+                <div class="${recordClasses}">
+                    <div class="record-type ${type}">${record.type}</div>
+                    <div class="record-id">
+                        <a target="_blank" href="/${record.id}">${record.id}</a>
+                    </div>
+                    <div class="address-details">${record.address}</div>
+                    ${recordSpecificContent}
+                    ${existingParentInfo}
+                    ${controls}
+                </div>
+            `;
+        }
+
+        // Shows a smart group merge selector with actual record data
+        function showGroupMergeSelector(groupIndex) {
+            const group = currentMatches[groupIndex];
+            if (!group || !group.customerRecords || group.customerRecords.length < 2) {
+                alert('No AFS records to merge in this group');
+                return;
+            }
+            
+            let html = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000;">
+                    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; width: 90%; height: 80%; overflow: auto; border-radius: 8px;">
+                        <div style="padding: 20px; border-bottom: 1px solid #ccc; background: #f8f9fa;">
+                            <h3>🔄 Merge AFS Records</h3>
+                            <p>Select one winner (left) and choose which records to merge into it (right).</p>
+                        </div>
+                        <div style="display: flex; padding: 20px; gap: 20px;">
+                            
+                            <!-- LEFT COLUMN: Winner Selection -->
+                            <div style="flex: 1; border: 2px solid #28a745; border-radius: 8px; padding: 15px; background: #f8fff9;">
+                                <h4 style="margin-top: 0; color: #28a745;">🏆 Select Winner (Keep This Record)</h4>
+            `;
+            
+            // Winner selection column
+            group.customerRecords.forEach((record, index) => {
+                const isSelected = index === 0;
+                html += `
+                    <div style="margin: 10px 0; padding: 12px; border: 1px solid #e9ecef; border-radius: 6px; background: white;">
+                        <div style="display: flex; align-items: flex-start;">
+                            <input type="radio" name="winnerSelection" value="${record.id}" ${isSelected ? 'checked' : ''} 
+                                   style="margin-right: 10px; margin-top: 4px; transform: scale(1.2);">
+                            <div style="flex: 1;">
+                                <div style="font-weight: bold; font-size: 14px; margin-bottom: 4px;">
+                                    ${record.id}
+                                </div>
+                                <div style="color: #6c757d; font-size: 13px; margin-bottom: 3px;">
+                                    <strong>Address:</strong> ${record.address}
+                                </div>
+                                <div style="color: #6c757d; font-size: 13px; margin-bottom: 3px;">
+                                    <strong>Account:</strong> ${record.account || 'N/A'} | <strong>Fascia:</strong> ${record.fascia || 'N/A'} | <strong>Store:</strong> ${record.storeName || 'N/A'}
+                                </div>
+                                ${record.existingAddressParent ? `
+                                    <div style="color: #28a745; font-size: 11px;">
+                                        ✓ PAF PARENT: ${record.existingAddressParent}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                            </div>
+                            
+                            <!-- RIGHT COLUMN: Loser Selection -->
+                            <div style="flex: 1; border: 2px solid #dc3545; border-radius: 8px; padding: 15px; background: #fff8f8;">
+                                <h4 style="margin-top: 0; color: #dc3545;">🗑️ Select Records to Merge & Delete</h4>
+                                <div style="margin-bottom: 10px; font-size: 12px; color: #6c757d;">
+                                    ⚠️ These records will be merged into the winner and then deleted
+                                </div>
+            `;
+            
+            // Loser selection column
+            group.customerRecords.forEach((record, index) => {
+                html += `
+                    <div style="margin: 10px 0; padding: 12px; border: 1px solid #e9ecef; border-radius: 6px; background: white;">
+                        <div style="display: flex; align-items: flex-start;">
+                            <input type="checkbox" name="loserSelection" value="${record.id}" 
+                                   style="margin-right: 10px; margin-top: 4px; transform: scale(1.2);">
+                            <div style="flex: 1;">
+                                <div style="font-weight: bold; font-size: 14px; margin-bottom: 4px;">
+                                    ${record.id}
+                                </div>
+                                <div style="color: #6c757d; font-size: 13px; margin-bottom: 3px;">
+                                    <strong>Address:</strong> ${record.address}
+                                </div>
+                                <div style="color: #6c757d; font-size: 13px; margin-bottom: 3px;">
+                                    <strong>Account:</strong> ${record.account || 'N/A'} | <strong>Fascia:</strong> ${record.fascia || 'N/A'} | <strong>Store:</strong> ${record.storeName || 'N/A'}
+                                </div>
+                                ${record.existingAddressParent ? `
+                                    <div style="color: #28a745; font-size: 11px;">
+                                        ✓ PAF PARENT: ${record.existingAddressParent}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                            </div>
+                        </div>
+                        
+                        <div style="padding: 20px; border-top: 1px solid #ccc; background: #f8f9fa; text-align: center;">
+                            <button onclick="executeSelectiveMerge(${groupIndex})" 
+                                    style="background: #28a745; color: white; padding: 12px 24px; border: none; border-radius: 4px; margin-right: 10px; font-size: 16px;">
+                                ✅ Execute Merge
+                            </button>
+                            <button onclick="closeMergeUI()" 
+                                    style="background: #6c757d; color: white; padding: 12px 24px; border: none; border-radius: 4px; font-size: 16px;">
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', html);
+            
+            // Add event listeners to prevent selecting same record as winner and loser
+            document.querySelectorAll('input[name="winnerSelection"]').forEach(radio => {
+                radio.addEventListener('change', updateSelectionStates);
+            });
+            
+            document.querySelectorAll('input[name="loserSelection"]').forEach(checkbox => {
+                checkbox.addEventListener('change', updateSelectionStates);
+            });
+            
+            updateSelectionStates();
+        }
+        
+        // Updates selection states to prevent selecting same record as winner and loser
+        function updateSelectionStates() {
+            const winnerId = document.querySelector('input[name="winnerSelection"]:checked')?.value;
+            
+            document.querySelectorAll('input[name="loserSelection"]').forEach(checkbox => {
+                if (checkbox.value === winnerId) {
+                    checkbox.checked = false;
+                    checkbox.disabled = true;
+                    checkbox.closest('div[style*="margin: 10px"]').style.opacity = '0.5';
+                } else {
+                    checkbox.disabled = false;
+                    checkbox.closest('div[style*="margin: 10px"]').style.opacity = '1';
+                }
+            });
+        }
+        
+        // Executes selective merge with chosen winner and selected losers
+        function executeSelectiveMerge(groupIndex) {
+            const winnerId = document.querySelector('input[name="winnerSelection"]:checked')?.value;
+            if (!winnerId) {
+                alert('Please select a winner record');
+                return;
+            }
+            
+            const selectedLosers = Array.from(document.querySelectorAll('input[name="loserSelection"]:checked'))
+                                      .map(checkbox => checkbox.value);
+            
+            if (selectedLosers.length === 0) {
+                alert('Please select at least one record to merge into the winner');
+                return;
+            }
+            
+            closeMergeUI();
+            showMergePreview(winnerId, selectedLosers[0], selectedLosers, 0);
+        }
+        
+        // Shows detailed merge preview with field-by-field comparison
+        function showMergePreview(winnerId, currentLoserId, allLosers, currentIndex) {
+            dupehunt3Controller.getAFSMergeData(winnerId, currentLoserId, (result, event) => {
+                if (event.status && result.success) {
+                    displayMergePreview(winnerId, currentLoserId, allLosers, currentIndex, result);
+                } else {
+                    alert('Error loading merge preview: ' + (result.error || event.message));
+                }
+            });
+        }
+        
+        // Displays the merge preview UI with field comparison
+        function displayMergePreview(winnerId, loserId, allLosers, currentIndex, mergeData) {
+            const record1 = mergeData.record1;
+            const record2 = mergeData.record2;
+            const fieldMetadata = mergeData.fieldMetadata;
+            
+            const winner = record1.Id === winnerId ? record1 : record2;
+            const loser = record1.Id === loserId ? record1 : record2;
+            
+            const losersEncoded = encodeURIComponent(JSON.stringify(allLosers));
+            
+            let html = `
+                <div style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000;">
+                    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; width: 95%; height: 90%; overflow: auto; border-radius: 8px;">
+                        <div style="padding: 20px; border-bottom: 1px solid #ccc; background: #f8f9fa;">
+                            <h3>📋 Merge Preview: ${winner.Id} ← ${loser.Id}</h3>
+                            <p>Review the merge results below. The system has applied smart merge rules.</p>
+                            <div style="font-size: 12px; color: #6c757d;">
+                                Progress: ${currentIndex + 1} of ${allLosers.length} merges
+                            </div>
+                        </div>
+                        <div style="padding: 20px;">
+                    <table border="1" cellspacing="0" cellpadding="8" style="width: 100%; border-collapse: collapse;">
+                        <tr style="background: #f0f0f0;">
+                            <th style="width: 25%;">Field</th>
+                            <th style="width: 30%;">🏆 Winner (${winner.Id})</th>
+                            <th style="width: 30%;">🗑️ Loser (${loser.Id})</th>
+                            <th style="width: 15%;">📝 Result</th>
+                        </tr>
+            `;
+            
+            const systemFieldsToExclude = [
+                'Id', 'CreatedDate', 'CreatedById', 'LastModifiedDate', 'LastModifiedById', 
+                'SystemModstamp', 'OwnerId', 'IsDeleted', 'LastActivityDate', 'LastReferencedDate', 
+                'LastViewedDate', 'CurrencyIsoCode'
+            ];
+            
+            const fieldsToProcess = fieldMetadata
+                .filter(f => 
+                    f.updateable && 
+                    !systemFieldsToExclude.includes(f.name) &&
+                    !f.calculated
+                )
+                .map(f => (f.apiName || f.name));
+            
+            fieldsToProcess.forEach(fieldName => {
+                const fieldMeta = fieldMetadata.find(f => (f.apiName === fieldName) || (f.name === fieldName.toLowerCase()));
+                
+                if (fieldMeta && fieldMeta.updateable) {
+                    const api = fieldMeta.apiName || fieldName;
+                    const winnerValue = winner[api] || '';
+                    const loserValue = loser[api] || '';
+                    
+                    const mergedValue = calculateMergedValue(fieldName, winnerValue, loserValue);
+                    const isDifferent = winnerValue !== loserValue;
+                    const rowColor = isDifferent ? 'background-color: #fff3cd;' : '';
+                    
+                    html += `
+                        <tr style="${rowColor}">
+                            <td><strong>${fieldMeta.label}</strong><br/><small>${fieldMeta.apiName || fieldName}</small></td>
+                            <td style="background: #f0f8ff;">
+                                <input type="radio" name="merge_${fieldName}" value="winner" ${mergedValue === winnerValue ? 'checked' : ''} style="margin-right: 5px;">
+                                ${winnerValue}
+                            </td>
+                            <td style="background: #fff8f8;">
+                                <input type="radio" name="merge_${fieldName}" value="loser" ${mergedValue === loserValue ? 'checked' : ''} style="margin-right: 5px;">
+                                ${loserValue}
+                            </td>
+                            <td style="background: #f0fff0; font-weight: bold;">
+                                <span id="result_${fieldName}">${mergedValue}</span>
+                            </td>
+                        </tr>
+                    `;
+                }
+            });
+            
+            html += `
+                            </table>
+                        </div>
+                        <div style="padding: 20px; border-top: 1px solid #ccc; background: #f8f9fa; text-align: center;">
+                            <button onclick="proceedWithMergeEncoded('${winnerId}', '${loserId}', '${losersEncoded}', ${currentIndex})" 
+                                    style="background: #28a745; color: white; padding: 12px 24px; border: none; border-radius: 4px; margin-right: 10px; font-size: 16px;">
+                                ✅ ${allLosers.length > 1 && currentIndex < allLosers.length - 1 ? 'Apply & Continue to Next' : 'Execute Final Merge'}
+                            </button>
+                            <button onclick="closeMergeUI()" 
+                                    style="background: #6c757d; color: white; padding: 12px 24px; border: none; border-radius: 4px; font-size: 16px;">
+                                Cancel All Merges
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.body.insertAdjacentHTML('beforeend', html);
+        }
+
+        // Closes the merge UI overlay
+        function closeMergeUI() {
+            const overlay = document.querySelector('div[style*="position: fixed"][style*="z-index: 1000"]');
+            if (overlay) {
+                overlay.remove();
+            }
+        }
+
+        // Calculates the merged value based on the rules
+        function calculateMergedValue(fieldName, winnerValue, loserValue) {
+            const winnerStr = winnerValue || '';
+            const loserStr = loserValue || '';
+            
+            if (!winnerStr && loserStr) return loserValue;
+            if (!loserStr && winnerStr) return winnerValue;
+            return winnerValue;
+        }
+        
+        // Proceeds with the actual merge using user's field selections
+        function proceedWithMergeEncoded(winnerId, loserId, encodedLosers, currentIndex) {
+            try {
+                const allLosers = JSON.parse(decodeURIComponent(encodedLosers));
+                proceedWithMerge(winnerId, loserId, allLosers, currentIndex);
+            } catch (e) {
+                console.error('Failed to decode losers payload', e);
+                alert('Unexpected error preparing merge. Please try again.');
+            }
+        }
+
+        function proceedWithMerge(winnerId, loserId, allLosers, currentIndex) {
+            const fieldChoices = [];
+            
+            const displayedFields = Array.from(document.querySelectorAll('span[id^="result_"]'))
+                .map(span => span.id.replace('result_', ''));
+            
+            displayedFields.forEach(fieldName => {
+                const resultSpan = document.getElementById(`result_${fieldName}`);
+                
+                if (resultSpan) {
+                    fieldChoices.push({
+                        fieldName: fieldName,
+                        value: resultSpan.textContent,
+                        source: 'merged'
+                    });
+                }
+            });
+            
+            dupehunt3Controller.mergeAFSRecords(winnerId, loserId, JSON.stringify(fieldChoices), (result, event) => {
+                if (event.status && result.success) {
+                    removeMergedRecordsFromMatches(winnerId, [loserId]);
+                    
+                    if (currentMatches.length > 0) {
+                        const outputHTML = generate_match_groups_html(currentMatches);
+                        document.getElementById('outputTable').innerHTML = outputHTML;
+                    }
+                    
+                    if (currentIndex < allLosers.length - 1) {
+                        closeMergeUI();
+                        showMergePreview(winnerId, allLosers[currentIndex + 1], allLosers, currentIndex + 1);
+                    } else {
+                        alert(`✅ All ${allLosers.length} merges completed!\n\nWinner: ${winnerId}\nMerged: ${allLosers.join(', ')}`);
+                        closeMergeUI();
+                        
+                        if (currentMatches.length > 0) {
+                            const outputHTML = generate_match_groups_html(currentMatches);
+                            document.getElementById('outputTable').innerHTML = outputHTML;
+                        }
+                    }
+                } else {
+                    alert(`❌ Error merging ${loserId}: ${result.message || event.message}`);
+                }
+            });
+        }
+        
+        // Removes merged loser records from currentMatches data structure
+        function removeMergedRecordsFromMatches(winnerId, loserIds) {
+            currentMatches.forEach((group, groupIndex) => {
+                if (group.customerRecords) {
+                    group.customerRecords = group.customerRecords.filter(record => !loserIds.includes(record.id));
+                }
+            });
+            
+            currentMatches = currentMatches.filter(group => {
+                const totalRecords = (group.addressRecords ? group.addressRecords.length : 0) + 
+                                   (group.customerRecords ? group.customerRecords.length : 0) +
+                                   (group.pinpointRecords ? group.pinpointRecords.length : 0);
+                return totalRecords >= 2;
+            });
+        }
+
+        // Saves all relationship changes to Salesforce using Apex Remote Action
+        async function save_relationships() {
+            if(Object.keys(relationships).length === 0) {
+                alert('No relationships to save.');
+                return;
+            }
+
+            const saveButton = document.getElementById('saveRelationshipsButton');
+            saveButton.disabled = true;
+            saveButton.textContent = 'Saving...';
+
+            try {
+                console.log('Saving relationships via Apex:', relationships);
+                
+                // Convert relationships to JSON string for Apex method
+                const relationshipsJson = JSON.stringify(relationships);
+                
+                // Call Apex remote method
+                const result = await new Promise((resolve, reject) => {
+                    dupehunt3Controller.saveRelationships(relationshipsJson, (result, event) => {
+                        if (event.status) {
+                            resolve(result);
+                        } else {
+                            reject(new Error(event.message || 'Unknown error occurred'));
+                        }
+                    });
+                });
+
+                console.log('Save result:', result);
+
+                if (result.success) {
+                    alert(`${result.message}\n\nDetails:\n- AFS Updated: ${result.afsUpdated}\n- PAF Updated: ${result.pafUpdated}\n- Pinpoint Updated: ${result.pinpointUpdated}\n- Chunks Processed: ${result.chunksProcessed}\n- Processing Time: ${result.processingTimeMs}ms`);
+                    
+                    // Clear relationships after successful save
+                    relationships = {};
+                    
+                    // Refresh display to show updated state
+                    const outputHTML = generate_match_groups_html(currentMatches);
+                    document.getElementById('outputTable').innerHTML = outputHTML;
+                    
+                } else {
+                    throw new Error(result.message || 'Save operation failed');
+                }
+                
+            } catch(error) {
+                console.error('Error saving relationships:', error);
+                alert('Error saving relationships: ' + error.message);
+            } finally {
+                saveButton.disabled = false;
+                saveButton.textContent = 'Save Relationships';
+            }
+        }
+        
+    </script>
+    <!-- #endregion -->
+</apex:page>
