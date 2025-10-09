@@ -1,0 +1,16 @@
+{
+  "name": "paf-sync",
+  "version": "1.0.0",
+  "description": "PAF data sync via SQLite",
+  "main": "paf-sync.js",
+  "scripts": {
+    "init": "node paf-sync.js init",
+    "download": "node paf-sync.js download",
+    "sync": "node paf-sync.js sync"
+  },
+  "dependencies": {
+    "basic-ftp": "^5.0.5",
+    "better-sqlite3": "^11.0.0",
+    "jsforce": "^1.11.0"
+  }
+}
