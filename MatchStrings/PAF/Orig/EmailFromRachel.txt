@@ -1,0 +1,14 @@
+cls
+del paf.sqlite
+copy paf-original.sqlite paf.sqlite
+node r2
+
+This is what we were using for testing. 
+
+https://sqlite.org/download.html
+"Command-line tools for Windows x64"
+You will need this to work with sqlite files.
+
+Attachment is an incomplete unzipping part for after the file has been downloaded from the SFTP, test1 file is an example of a daily download file.
+
+We don’t seem to have started the bit that would have downloaded it from SFTP. We were trying to work out how to tell which file to download because the file name format is a bit odd.
